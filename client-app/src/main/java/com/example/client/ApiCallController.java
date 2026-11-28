@@ -22,21 +22,16 @@ public class ApiCallController {
     }
 
     @GetMapping("/api-call")
-    public String callApi(@RequestParam(defaultValue = "user") String path,
-            @RequestParam(defaultValue = "keycloak") String registration,
-            Model model) {
-        if (!path.matches("public|user|admin") || !registration.matches("keycloak|batch")) {
+    public String callApi(@RequestParam(defaultValue = "user") String path, Model model) {
+        if (!path.matches("public|user|admin")) {
             throw new IllegalArgumentException("unsupported parameter");
         }
         model.addAttribute("path", "/api/" + path);
-        model.addAttribute("registration", registration);
         try {
             String body = resourceServerClient.get()
                 .uri("/api/{path}", path)
-                // どのクライアント登録のアクセストークンを付けるか
-                //   keycloak: ログインユーザーのトークン（Authorization Code）
-                //   batch   : クライアント自身のトークン（Client Credentials）
-                .attributes(clientRegistrationId(registration))
+                // application.yml の registration "keycloak"（ログインユーザー）のアクセストークンを付ける
+                .attributes(clientRegistrationId("keycloak"))
                 .retrieve()
                 .body(String.class);
             model.addAttribute("status", 200);

@@ -20,7 +20,6 @@ public class RestClientConfig {
      * <ul>
      *   <li>authorizationCode: ログイン済みユーザーのトークンを使う</li>
      *   <li>refreshToken: 期限切れならリフレッシュトークンで自動更新</li>
-     *   <li>clientCredentials: ユーザーなしでクライアント自身としてトークンを取得</li>
      * </ul>
      */
     @Bean
@@ -30,7 +29,6 @@ public class RestClientConfig {
         OAuth2AuthorizedClientProvider provider = OAuth2AuthorizedClientProviderBuilder.builder()
             .authorizationCode()
             .refreshToken()
-            .clientCredentials()
             .build();
         DefaultOAuth2AuthorizedClientManager manager =
             new DefaultOAuth2AuthorizedClientManager(clientRegistrationRepository, authorizedClientRepository);

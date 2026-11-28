@@ -13,7 +13,7 @@ spring:
             issuer-uri: http://localhost:8180/realms/oauth2-sample
             user-name-attribute: preferred_username
         registration:
-          # ① ユーザーとしてログインするクライアント（Authorization Code Grant + PKCE）
+          # ユーザーとしてログインするクライアント（Authorization Code Grant + PKCE）
           keycloak:
             provider: keycloak
             client-id: web-client
@@ -22,12 +22,6 @@ spring:
             redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
             # openid を含めると OIDC（ID トークン発行）になる
             scope: openid,profile,email
-          # ② ユーザーなしでクライアント自身として API を呼ぶ（Client Credentials Grant）
-          batch:
-            provider: keycloak
-            client-id: batch-client
-            client-secret: batch-client-secret
-            authorization-grant-type: client_credentials
 
 app:
   resource-server:

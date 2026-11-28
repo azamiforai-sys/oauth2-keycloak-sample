@@ -6,8 +6,14 @@
   "accessTokenLifespan": 300,
   "roles": {
     "realm": [
-      { "name": "user", "description": "一般ユーザー" },
-      { "name": "admin", "description": "管理者" }
+      {
+        "name": "user",
+        "description": "一般ユーザー"
+      },
+      {
+        "name": "admin",
+        "description": "管理者"
+      }
     ]
   },
   "users": [
@@ -18,8 +24,17 @@
       "emailVerified": true,
       "firstName": "Alice",
       "lastName": "Sample",
-      "credentials": [{ "type": "password", "value": "alice", "temporary": false }],
-      "realmRoles": ["default-roles-oauth2-sample", "user"]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "alice",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-oauth2-sample",
+        "user"
+      ]
     },
     {
       "username": "bob",
@@ -28,14 +43,18 @@
       "emailVerified": true,
       "firstName": "Bob",
       "lastName": "Sample",
-      "credentials": [{ "type": "password", "value": "bob", "temporary": false }],
-      "realmRoles": ["default-roles-oauth2-sample", "user", "admin"]
-    },
-    {
-      "username": "service-account-batch-client",
-      "enabled": true,
-      "serviceAccountClientId": "batch-client",
-      "realmRoles": ["default-roles-oauth2-sample", "user"]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "bob",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-oauth2-sample",
+        "user",
+        "admin"
+      ]
     }
   ],
   "clients": [
@@ -51,38 +70,16 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
-      "redirectUris": ["http://localhost:8080/login/oauth2/code/keycloak"],
-      "webOrigins": ["http://localhost:8080"],
+      "redirectUris": [
+        "http://localhost:8080/login/oauth2/code/keycloak"
+      ],
+      "webOrigins": [
+        "http://localhost:8080"
+      ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "http://localhost:8080/"
       },
-      "protocolMappers": [
-        {
-          "name": "audience-sample-api",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-audience-mapper",
-          "config": {
-            "included.custom.audience": "sample-api",
-            "access.token.claim": "true",
-            "id.token.claim": "false",
-            "introspection.token.claim": "true"
-          }
-        }
-      ]
-    },
-    {
-      "clientId": "batch-client",
-      "name": "Sample Batch Client (Client Credentials)",
-      "enabled": true,
-      "protocol": "openid-connect",
-      "publicClient": false,
-      "clientAuthenticatorType": "client-secret",
-      "secret": "batch-client-secret",
-      "standardFlowEnabled": false,
-      "implicitFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": true,
       "protocolMappers": [
         {
           "name": "audience-sample-api",

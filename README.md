@@ -13,7 +13,6 @@ Spring Security と Keycloak を使って、OAuth 2.0 / OpenID Connect の主要
 
 - **Authorization Code Grant + PKCE**（`client-app` のログイン）
 - **OIDC**：ID トークン、UserInfo、RP-Initiated Logout
-- **Client Credentials Grant**（ユーザーなしのサーバー間通信）
 - **Resource Server での JWT 検証**：署名（JWKS）、`iss`、`exp`、`aud`
 - **認可**：Keycloak の realm ロール（`realm_access.roles`）を Spring Security の `ROLE_xxx` に変換し、401 / 403 の違いを確認
 - **リフレッシュトークン**による自動更新（アクセストークンの寿命は 5 分）
@@ -95,7 +94,6 @@ Keycloak 管理コンソール：http://localhost:8180/admin （admin / admin）
 | `/api/public` | 200 | 200 |
 | `/api/user`（ユーザーのトークン） | 200 | 200 |
 | `/api/admin`（ユーザーのトークン） | **403** | 200 |
-| `/api/user`（Client Credentials） | 200 | 200 |
 
 トークンなしで `curl http://localhost:8081/api/user` すると **401** になります。
 
@@ -128,34 +126,18 @@ sequenceDiagram
     R-->>C: 200 / 403
 ```
 
-### Client Credentials Grant
-
-```bash
-# トークン取得（batch-client 自身として）
-curl -s -u batch-client:batch-client-secret \
-  -d grant_type=client_credentials \
-  http://localhost:8180/realms/oauth2-sample/protocol/openid-connect/token
-```
-
-```bash
-# 取得した access_token で API を呼ぶ
-curl -H "Authorization: Bearer <access_token>" http://localhost:8081/api/user
-```
-
-`client-app` では `/api-call?path=user&registration=batch` が同じことを Spring Security の `OAuth2AuthorizedClientManager` 経由で行います。
-
 ## コードの読みどころ
 
 | ファイル | ポイント |
 |---|---|
 | [`client-app/.../SecurityConfig.java`](client-app/src/main/java/com/example/client/SecurityConfig.java) | `oauth2Login()`、PKCE 有効化、OIDC ログアウト |
-| [`client-app/.../RestClientConfig.java`](client-app/src/main/java/com/example/client/RestClientConfig.java) | `OAuth2AuthorizedClientManager`（refresh / client_credentials）と、Bearer トークンを自動付与する `OAuth2ClientHttpRequestInterceptor` |
+| [`client-app/.../RestClientConfig.java`](client-app/src/main/java/com/example/client/RestClientConfig.java) | `OAuth2AuthorizedClientManager`（refresh_token による自動更新）と、Bearer トークンを自動付与する `OAuth2ClientHttpRequestInterceptor` |
 | [`client-app/.../HomeController.java`](client-app/src/main/java/com/example/client/HomeController.java) | ID トークン・アクセストークンの中身を表示 |
 | [`client-app/.../application.yml`](client-app/src/main/resources/application.yml) | クライアント登録（`issuer-uri` による Discovery） |
 | [`resource-server/.../SecurityConfig.java`](resource-server/src/main/java/com/example/resource/SecurityConfig.java) | `oauth2ResourceServer().jwt()`、Keycloak ロール → `ROLE_xxx` 変換 |
 | [`resource-server/.../application.yml`](resource-server/src/main/resources/application.yml) | `issuer-uri` と `audiences` による検証 |
 | [`resource-server/.../ApiControllerTest.java`](resource-server/src/test/java/com/example/resource/ApiControllerTest.java) | Keycloak なしで認可ルールをテスト |
-| [`keycloak/realm-oauth2-sample.json`](keycloak/realm-oauth2-sample.json) | realm、クライアント、ユーザー、Audience マッパー |
+| [`keycloak/realm-oauth2-sample.json`](keycloak/realm-oauth2-sample.json) | realm、クライアント（web-client）、ユーザー、Audience マッパー |
 
 ## 発展課題
 

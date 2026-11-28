@@ -12,7 +12,7 @@
 <h2>API 呼び出し結果</h2>
 <table>
   <tr><th>リクエスト</th><td>GET http://localhost:8081<span th:text="${path}"></span></td></tr>
-  <tr><th>使用したトークン</th><td th:text="${registration == 'batch'} ? 'Client Credentials（batch-client 自身）' : 'Authorization Code（ログインユーザー）'"></td></tr>
+  <tr><th>使用したトークン</th><td>ログインユーザーのアクセストークン（Authorization Code）</td></tr>
   <tr><th>ステータス</th><td th:class="'status-' + ${status}" th:text="${status}"></td></tr>
 </table>
 <pre th:text="${body}"></pre>
