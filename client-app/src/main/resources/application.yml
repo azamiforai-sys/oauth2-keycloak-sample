@@ -13,7 +13,7 @@ spring:
             issuer-uri: http://localhost:8180/realms/oauth2-sample
             user-name-attribute: preferred_username
         registration:
-          # ユーザーとしてログインするクライアント（Authorization Code Grant + PKCE）
+          # Authorization Code Grant + PKCE でログインするクライアント
           keycloak:
             provider: keycloak
             client-id: web-client
@@ -23,11 +23,7 @@ spring:
             # openid を含めると OIDC（ID トークン発行）になる
             scope: openid,profile,email
 
-app:
-  resource-server:
-    base-url: http://localhost:8081
-
 logging:
   level:
-    # OAuth2 のリダイレクトやトークン交換の様子を見たいときは DEBUG / TRACE に
+    # リダイレクトやトークン交換の様子を見たいときは DEBUG / TRACE に
     org.springframework.security: INFO

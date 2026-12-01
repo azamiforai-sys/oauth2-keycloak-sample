@@ -2,46 +2,47 @@ package com.example.client;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.oauth2.client.oidc.web.logout.OidcClientInitiatedLogoutSuccessHandler;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestCustomizers;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * OAuth2 Client（OIDC ログイン）の設定。
+ * OIDC ログインの設定。
  *
  * <p>流れ:
  * <ol>
- *   <li>未ログインで保護ページへアクセス → /oauth2/authorization/keycloak へリダイレクト</li>
+ *   <li>「Keycloak でログイン」→ /oauth2/authorization/keycloak（Spring Security のフィルターが処理）</li>
  *   <li>Keycloak の認可エンドポイントへリダイレクト（response_type=code, state, nonce, PKCE）</li>
  *   <li>ログイン後、Keycloak が /login/oauth2/code/keycloak?code=... へリダイレクト</li>
- *   <li>Spring Security がトークンエンドポイントで code をトークン（ID/アクセス/リフレッシュ）に交換</li>
- *   <li>ID トークンを検証して OidcUser を作り、セッションに保存</li>
+ *   <li>Spring Security が code をトークンに交換し、ID トークンを検証してログイン完了</li>
+ *   <li>TokenDiscardingAuthenticationSuccessHandler がトークンをすべて破棄</li>
  * </ol>
  */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
+    private static final String REGISTRATION_ID = "keycloak";
+
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http,
-            ClientRegistrationRepository clientRegistrationRepository) throws Exception {
+            ClientRegistrationRepository clientRegistrationRepository,
+            OAuth2AuthorizedClientRepository authorizedClientRepository) throws Exception {
         http
             .authorizeHttpRequests(authz -> authz
                 .requestMatchers("/", "/error", "/css/**").permitAll()
                 .anyRequest().authenticated())
             .oauth2Login(oauth2 -> oauth2
                 .authorizationEndpoint(endpoint -> endpoint
-                    .authorizationRequestResolver(pkceResolver(clientRegistrationRepository))))
-            // OAuth2AuthorizedClient（アクセストークン等）の保存・利用を有効化
-            .oauth2Client(Customizer.withDefaults())
+                    .authorizationRequestResolver(pkceResolver(clientRegistrationRepository)))
+                .successHandler(new TokenDiscardingAuthenticationSuccessHandler(authorizedClientRepository)))
             .logout(logout -> logout
-                .logoutSuccessHandler(oidcLogoutSuccessHandler(clientRegistrationRepository)));
+                .logoutSuccessHandler(new KeycloakLogoutSuccessHandler(clientRegistrationRepository, REGISTRATION_ID)));
         return http.build();
     }
 
@@ -54,15 +55,5 @@ public class SecurityConfig {
             repo, OAuth2AuthorizationRequestRedirectFilter.DEFAULT_AUTHORIZATION_REQUEST_BASE_URI);
         resolver.setAuthorizationRequestCustomizer(OAuth2AuthorizationRequestCustomizers.withPkce());
         return resolver;
-    }
-
-    /**
-     * ログアウト時に Keycloak のセッションも終了させる（OIDC RP-Initiated Logout）。
-     * これが無いと、アプリだけログアウトしても再ログイン時にパスワード入力なしで入れてしまう。
-     */
-    private OidcClientInitiatedLogoutSuccessHandler oidcLogoutSuccessHandler(ClientRegistrationRepository repo) {
-        OidcClientInitiatedLogoutSuccessHandler handler = new OidcClientInitiatedLogoutSuccessHandler(repo);
-        handler.setPostLogoutRedirectUri("{baseUrl}/");
-        return handler;
     }
 }

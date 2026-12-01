@@ -1,9 +1,11 @@
-description = "OAuth2 Client / OIDC Login (Authorization Code + PKCE)"
+description = "OIDC Login sample (Authorization Code + PKCE) that discards tokens right after login"
 
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-oauth2-client")
     implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
-    // Spring Boot 4 では RestClient.Builder の自動設定はこのスターターに分離されている
-    implementation("org.springframework.boot:spring-boot-starter-restclient")
+
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    testImplementation("org.springframework.security:spring-security-test")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
