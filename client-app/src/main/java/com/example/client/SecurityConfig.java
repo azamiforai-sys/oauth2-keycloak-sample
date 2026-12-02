@@ -4,12 +4,14 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestCustomizers;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.util.StringUtils;
 
 /**
  * OIDC ログインの設定。
@@ -19,8 +21,9 @@ import org.springframework.security.web.SecurityFilterChain;
  *   <li>「Keycloak でログイン」→ /oauth2/authorization/keycloak（Spring Security のフィルターが処理）</li>
  *   <li>Keycloak の認可エンドポイントへリダイレクト（response_type=code, state, nonce, PKCE）</li>
  *   <li>ログイン後、Keycloak が /login/oauth2/code/keycloak?code=... へリダイレクト</li>
- *   <li>Spring Security が code をトークンに交換し、ID トークンを検証してログイン完了</li>
- *   <li>TokenDiscardingAuthenticationSuccessHandler がトークンをすべて破棄</li>
+ *   <li>Spring Security が code をトークンに交換し、ID トークンを検証</li>
+ *   <li>アクセストークンで UserInfo エンドポイントにアクセスし、ユーザー情報を取得してログイン完了</li>
+ *   <li>TokenDiscardingAuthenticationSuccessHandler がトークンをすべて破棄（UserInfo の応答は残す）</li>
  * </ol>
  */
 @Configuration
@@ -40,10 +43,27 @@ public class SecurityConfig {
             .oauth2Login(oauth2 -> oauth2
                 .authorizationEndpoint(endpoint -> endpoint
                     .authorizationRequestResolver(pkceResolver(clientRegistrationRepository)))
+                // ログイン処理の中で、アクセストークンを使って UserInfo エンドポイントにアクセスする
+                .userInfoEndpoint(userInfo -> userInfo.oidcUserService(oidcUserService()))
                 .successHandler(new TokenDiscardingAuthenticationSuccessHandler(authorizedClientRepository)))
             .logout(logout -> logout
                 .logoutSuccessHandler(new KeycloakLogoutSuccessHandler(clientRegistrationRepository, REGISTRATION_ID)));
         return http.build();
+    }
+
+    /**
+     * UserInfo エンドポイントからユーザー情報を取得するサービス。
+     *
+     * <p>デフォルトでは、アクセストークンの scope に profile / email / address / phone のいずれかが
+     * 含まれる場合だけ UserInfo にアクセスする。このサンプルでは挙動を確かめやすいよう、
+     * Discovery で userinfo_endpoint が得られていれば常にアクセスする。
+     * 取得結果は ID トークンと sub が一致するか検証される（OIDC Core 5.3.2）。
+     */
+    private OidcUserService oidcUserService() {
+        OidcUserService service = new OidcUserService();
+        service.setRetrieveUserInfo(request -> StringUtils.hasText(
+            request.getClientRegistration().getProviderDetails().getUserInfoEndpoint().getUri()));
+        return service;
     }
 
     /**

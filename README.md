@@ -2,7 +2,7 @@
 
 Spring Security と Keycloak で、OpenID Connect のログイン（Authorization Code Grant + PKCE）の挙動だけを確かめる最小サンプルです。
 
-ログインに成功したら、Keycloak から受け取った **ID トークン・アクセストークン・リフレッシュトークンをすぐに破棄** します。アプリに残るのは「ログイン済みであること」と、画面表示用のいくつかのクレーム（`sub`、`preferred_username`、`name`、`email`）だけです。
+ログイン処理の中でアクセストークンを使って **UserInfo エンドポイント** からユーザー情報を取得し、その直後に Keycloak から受け取った **ID トークン・アクセストークン・リフレッシュトークンを破棄** します。アプリに残るのは「ログイン済みであること」と UserInfo の応答（ユーザー情報）だけです。
 
 | 構成要素 | 役割（OAuth2 / OIDC 用語） | ポート |
 |---|---|---|
@@ -77,10 +77,11 @@ Keycloak 管理コンソール：http://localhost:8180/admin （admin / admin）
 ## 期待される結果
 
 1. Keycloak のログイン画面が表示される
-2. ログイン後、アプリの画面に「ID トークン：破棄済み」「アクセストークン / リフレッシュトークン：破棄済み」と表示される
-3. 画面を再読み込みしてもログイン状態は保たれる（ログイン状態は HTTP セッションで保持）
-4. 「ログアウト」を押すと Keycloak のログアウト確認画面が表示され、確定するとアプリに戻る
-5. もう一度ログインすると、パスワードの入力を求められる（Keycloak 側のセッションも終了している）
+2. ログイン後、アプリの画面に UserInfo エンドポイントの応答（`sub`、`preferred_username`、`email` など）が表示される
+3. 同じ画面に「ID トークン：破棄済み」「アクセストークン / リフレッシュトークン：破棄済み」と表示される
+4. 画面を再読み込みしてもログイン状態は保たれる（ログイン状態は HTTP セッションで保持）
+5. 「ログアウト」を押すと Keycloak のログアウト確認画面が表示され、確定するとアプリに戻る
+6. もう一度ログインすると、パスワードの入力を求められる（Keycloak 側のセッションも終了している）
 
 ## フロー
 
@@ -99,10 +100,21 @@ sequenceDiagram
     U->>C: 認可コードを渡す
     C->>K: POST /token（code + code_verifier + client_secret）
     K-->>C: ID トークン / アクセストークン / リフレッシュトークン
-    Note over C: ID トークンの署名・iss・aud・exp・nonce を検証してログイン完了
-    Note over C: TokenDiscardingAuthenticationSuccessHandler が<br/>トークンをすべて破棄
+    Note over C: ID トークンの署名・iss・aud・exp・nonce を検証
+    C->>K: GET /userinfo<br/>Authorization: Bearer {access_token}
+    K-->>C: ユーザー情報（sub, preferred_username, email など）
+    Note over C: sub が ID トークンと一致するか検証してログイン完了
+    Note over C: TokenDiscardingAuthenticationSuccessHandler が<br/>トークンをすべて破棄（UserInfo の応答は残す）
     C-->>U: 302 /（ログイン済み画面）
 ```
+
+## UserInfo エンドポイントへのアクセス
+
+UserInfo へのアクセスは、Spring Security の `OidcUserService` がログイン処理の中で行います（自前の HTTP 呼び出しは不要）。`SecurityConfig` の `.userInfoEndpoint(...)` で明示的に設定しています。
+
+- デフォルトでは、アクセストークンの scope に `profile` / `email` / `address` / `phone` のいずれかが含まれる場合だけアクセスします。このサンプルでは `setRetrieveUserInfo(...)` で、`userinfo_endpoint` が分かっていれば常にアクセスするようにしています。
+- 応答の `sub` が ID トークンの `sub` と一致しない場合、ログインは失敗します（OIDC Core 5.3.2）。
+- 取得はログイン時の 1 回だけです。アクセストークンを破棄しているため、ログイン後に再取得はできません。
 
 ## トークン破棄の仕組み
 
@@ -119,19 +131,19 @@ ID トークンを持たないため、ログアウト時に Keycloak へ `id_to
 
 | ファイル | ポイント |
 |---|---|
-| [`SecurityConfig.java`](client-app/src/main/java/com/example/client/SecurityConfig.java) | `oauth2Login()`、PKCE 有効化、成功ハンドラー・ログアウトハンドラーの登録 |
-| [`TokenDiscardingAuthenticationSuccessHandler.java`](client-app/src/main/java/com/example/client/TokenDiscardingAuthenticationSuccessHandler.java) | ログイン直後のトークン破棄 |
+| [`SecurityConfig.java`](client-app/src/main/java/com/example/client/SecurityConfig.java) | `oauth2Login()`、PKCE 有効化、UserInfo 取得（`OidcUserService`）、成功ハンドラー・ログアウトハンドラーの登録 |
+| [`TokenDiscardingAuthenticationSuccessHandler.java`](client-app/src/main/java/com/example/client/TokenDiscardingAuthenticationSuccessHandler.java) | ログイン直後のトークン破棄と UserInfo の応答の保持 |
 | [`KeycloakLogoutSuccessHandler.java`](client-app/src/main/java/com/example/client/KeycloakLogoutSuccessHandler.java) | `client_id` による Keycloak ログアウト |
 | [`HomeController.java`](client-app/src/main/java/com/example/client/HomeController.java) | トークンが残っていないかを画面に表示 |
 | [`application.yml`](client-app/src/main/resources/application.yml) | クライアント登録（`issuer-uri` による Discovery） |
-| [`TokenDiscardingAuthenticationSuccessHandlerTest.java`](client-app/src/test/java/com/example/client/TokenDiscardingAuthenticationSuccessHandlerTest.java) | Keycloak なしでトークン破棄を確認するテスト |
+| [`TokenDiscardingAuthenticationSuccessHandlerTest.java`](client-app/src/test/java/com/example/client/TokenDiscardingAuthenticationSuccessHandlerTest.java) | Keycloak なしでトークン破棄と UserInfo の応答の保持を確認するテスト |
 | [`keycloak/realm-oauth2-sample.json`](keycloak/realm-oauth2-sample.json) | realm、クライアント（web-client）、ユーザー |
 
 ## 発展課題
 
 1. `logging.level.org.springframework.security` を `TRACE` にして、リダイレクトとトークン交換の流れをログで追う
 2. `SecurityConfig` の `.successHandler(...)` を外し、トークンが「保持している」に変わることを確かめる
-3. `TokenDiscardingAuthenticationSuccessHandler` の `KEPT_CLAIMS` を変えて、残すクレームを調整する
+3. `SecurityConfig` の `setRetrieveUserInfo(...)` を外し、`application.yml` の scope を `openid` だけにして、UserInfo にアクセスしなくなる（取得元が「ID トークンのクレーム」になる）ことを確かめる
 
 ## 注意
 

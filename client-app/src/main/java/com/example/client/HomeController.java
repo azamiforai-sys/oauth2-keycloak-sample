@@ -22,6 +22,8 @@ public class HomeController {
     public String index(OAuth2AuthenticationToken authentication, HttpServletRequest request, Model model) {
         if (authentication != null) {
             model.addAttribute("user", authentication.getPrincipal());
+            model.addAttribute("attributesSource",
+                request.getSession().getAttribute(TokenDiscardingAuthenticationSuccessHandler.ATTRIBUTES_SOURCE));
             // トークンが本当に残っていないかを画面で確認できるようにする
             model.addAttribute("hasIdToken", authentication.getPrincipal() instanceof OidcUser);
             model.addAttribute("hasAccessToken", authorizedClientRepository.loadAuthorizedClient(

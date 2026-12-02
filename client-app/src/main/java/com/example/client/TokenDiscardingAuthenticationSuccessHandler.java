@@ -18,6 +18,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextHolderStrategy;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2UserAuthority;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
@@ -34,15 +35,19 @@ import org.springframework.security.web.context.SecurityContextRepository;
  * <ol>
  *   <li>認可コードをトークン（ID / アクセス / リフレッシュ）に交換</li>
  *   <li>ID トークンの署名・iss・aud・exp・nonce を検証</li>
+ *   <li>アクセストークンで UserInfo エンドポイントにアクセスし、ユーザー情報を取得</li>
  *   <li>ログインユーザー（OidcUser）を作り、セッションに保存</li>
  *   <li>アクセストークンとリフレッシュトークンを OAuth2AuthorizedClient として保存</li>
  * </ol>
- * ここでは「ログインできたこと」だけを残し、トークンを手元に持たないようにする。
+ * ここでは「ログインできたこと」と UserInfo の応答（ユーザー情報）だけを残し、トークンを手元に持たないようにする。
  */
 public class TokenDiscardingAuthenticationSuccessHandler implements AuthenticationSuccessHandler {
 
-    /** ID トークンのクレームのうち、画面表示用に残すもの（トークン本体は残さない） */
-    private static final List<String> KEPT_CLAIMS = List.of("sub", "preferred_username", "name", "email");
+    /** UserInfo の応答が無い場合に、ID トークンから画面表示用に残すクレーム（トークン本体は残さない） */
+    private static final List<String> KEPT_ID_TOKEN_CLAIMS = List.of("sub", "preferred_username", "name", "email");
+
+    /** 残したユーザー情報の取得元を画面に表示するためのセッション属性名 */
+    public static final String ATTRIBUTES_SOURCE = TokenDiscardingAuthenticationSuccessHandler.class.getName() + ".SOURCE";
 
     private static final String NAME_ATTRIBUTE = "preferred_username";
 
@@ -73,19 +78,27 @@ public class TokenDiscardingAuthenticationSuccessHandler implements Authenticati
 
         // ② ID トークンを破棄
         //    ログインユーザー（OidcUser）と権限（OidcUserAuthority）は ID トークンを内部に保持しているので、
-        //    トークンを持たない DefaultOAuth2User と SimpleGrantedAuthority に置き換える
+        //    トークンを持たない DefaultOAuth2User と SimpleGrantedAuthority に置き換える。
+        //    ユーザー情報としては、ログイン時に取得した UserInfo の応答を残す。
         Map<String, Object> attributes = new LinkedHashMap<>();
-        for (String claim : KEPT_CLAIMS) {
-            Object value = login.getPrincipal().getAttribute(claim);
-            if (value != null) {
-                attributes.put(claim, value);
+        if (login.getPrincipal() instanceof OidcUser oidcUser && oidcUser.getUserInfo() != null) {
+            attributes.putAll(oidcUser.getUserInfo().getClaims());
+            request.getSession().setAttribute(ATTRIBUTES_SOURCE, "UserInfo エンドポイントの応答");
+        } else {
+            for (String claim : KEPT_ID_TOKEN_CLAIMS) {
+                Object value = login.getPrincipal().getAttribute(claim);
+                if (value != null) {
+                    attributes.put(claim, value);
+                }
             }
+            request.getSession().setAttribute(ATTRIBUTES_SOURCE, "ID トークンのクレーム（UserInfo 未取得）");
         }
         Collection<GrantedAuthority> authorities = login.getAuthorities().stream()
             .map(a -> a instanceof OAuth2UserAuthority ? new SimpleGrantedAuthority(a.getAuthority()) : a)
             .toList();
         OAuth2AuthenticationToken withoutTokens = new OAuth2AuthenticationToken(
-            new DefaultOAuth2User(authorities, attributes, NAME_ATTRIBUTE),
+            new DefaultOAuth2User(authorities, attributes,
+                attributes.containsKey(NAME_ATTRIBUTE) ? NAME_ATTRIBUTE : "sub"),
             authorities, login.getAuthorizedClientRegistrationId());
         withoutTokens.setDetails(login.getDetails());
 

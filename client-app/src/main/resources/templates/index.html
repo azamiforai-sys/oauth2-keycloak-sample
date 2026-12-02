@@ -17,8 +17,9 @@
 <div th:if="${user != null}">
   <p>ログインしました: <b id="username" th:text="${user.name}"></b></p>
 
-  <h2>保持している情報</h2>
-  <table>
+  <h2>保持しているユーザー情報</h2>
+  <p>取得元: <span id="attributes-source" th:text="${attributesSource}"></span></p>
+  <table id="attributes">
     <tr th:each="attr : ${user.attributes}"><th th:text="${attr.key}"></th><td th:text="${attr.value}"></td></tr>
   </table>
 
